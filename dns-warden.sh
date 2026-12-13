@@ -648,15 +648,15 @@ write_resolved_dropin() {
   chmod 0755 "${dropin_dir}"
 
   local state_file="${BACKUP_DIR}/resolved.dropin.state"
-  local state_tmp="${state_file}.tmp.$"
+  local state_tmp="${state_file}.tmp.$BASHPID"
   if [[ -f "${dropin_file}" ]]; then
     local ts backup
     ts="$(date +%Y%m%d-%H%M%S)"
     backup="${BACKUP_DIR}/resolved.dropin.${ts}"
     cp --preserve=mode,ownership,timestamps "${dropin_file}" "${backup}"
-    printf 'EXISTS=1\\nBACKUP=%s\\n' "${backup}" > "${state_tmp}"
+    printf '%s\n' "EXISTS=1" "BACKUP=${backup}" > "${state_tmp}"
   else
-    printf 'EXISTS=0\\n' > "${state_tmp}"
+    printf '%s\n' "EXISTS=0" > "${state_tmp}"
   fi
   chmod 0600 "${state_tmp}"
   mv -f -- "${state_tmp}" "${state_file}"
