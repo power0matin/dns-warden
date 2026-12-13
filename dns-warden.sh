@@ -647,11 +647,19 @@ write_resolved_dropin() {
   mkdir -p "${dropin_dir}"
   chmod 0755 "${dropin_dir}"
 
+  local state_file="${BACKUP_DIR}/resolved.dropin.state"
+  local state_tmp="${state_file}.tmp.$"
   if [[ -f "${dropin_file}" ]]; then
-    local ts
+    local ts backup
     ts="$(date +%Y%m%d-%H%M%S)"
-    cp --preserve=mode,ownership,timestamps "${dropin_file}" "${BACKUP_DIR}/resolved.dropin.${ts}"
+    backup="${BACKUP_DIR}/resolved.dropin.${ts}"
+    cp --preserve=mode,ownership,timestamps "${dropin_file}" "${backup}"
+    printf 'EXISTS=1\\nBACKUP=%s\\n' "${backup}" > "${state_tmp}"
+  else
+    printf 'EXISTS=0\\n' > "${state_tmp}"
   fi
+  chmod 0600 "${state_tmp}"
+  mv -f -- "${state_tmp}" "${state_file}"
 
   cat > "${dropin_file}" <<EOF
 # Managed by dns-warden.sh
@@ -756,16 +764,41 @@ apply_dns_auto() {
 ###############################################################################
 revert_resolved_dropin() {
   local dropin_file="/etc/systemd/resolved.conf.d/99-dns-warden.conf"
+  local state_file="${BACKUP_DIR}/resolved.dropin.state"
   [[ -f "${dropin_file}" ]] || return 0
 
-  if confirm "Remove the dns-warden systemd-resolved drop-in (${dropin_file})?"; then
-    rm -f "${dropin_file}"
-    if systemd_resolved_active; then
-      systemctl restart systemd-resolved
-    fi
-    log_info "Removed systemd-resolved drop-in: ${dropin_file}"
-  else
+  if ! confirm "Restore the pre-dns-warden systemd-resolved drop-in state?"; then
     log_warn "Drop-in kept: DNS may still be forced by ${dropin_file}"
+    return 0
+  fi
+
+  if [[ ! -r "${state_file}" ]]; then
+    log_warn "No saved drop-in state exists; refusing to delete the current file without a recoverable original."
+    return 1
+  fi
+
+  local existed backup
+  existed="$(meta_get "${state_file}" "EXISTS" || true)"
+  if [[ "${existed}" == "1" ]]; then
+    backup="$(meta_get "${state_file}" "BACKUP" || true)"
+    if [[ -z "${backup}" || "${backup}" != "${BACKUP_DIR}"/resolved.dropin.* || ! -f "${backup}" ]]; then
+      log_warn "Saved drop-in backup is missing or invalid; current configuration was left untouched."
+      return 1
+    fi
+    cp --preserve=mode,ownership,timestamps "${backup}" "${dropin_file}"
+    log_info "Restored previous systemd-resolved drop-in from: ${backup}"
+  elif [[ "${existed}" == "0" ]]; then
+    rm -f -- "${dropin_file}"
+    log_info "Removed dns-warden drop-in; no drop-in existed before Apply."
+  else
+    log_warn "Saved drop-in state is invalid; current configuration was left untouched."
+    return 1
+  fi
+
+  rm -f -- "${state_file}"
+  if systemd_resolved_active; then
+    systemctl daemon-reload
+    systemctl restart systemd-resolved
   fi
 }
 
