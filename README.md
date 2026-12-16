@@ -12,6 +12,10 @@
 
 <p align="center"><a href="README.fa.md">فارسی</a></p>
 
+<p align="center">
+  <a href="https://matinshahabadi.ir/projects/dns-warden/"><img src="https://img.shields.io/badge/Portfolio-View%20project-0EA5E9?style=for-the-badge&amp;logo=googlechrome&amp;logoColor=white" alt="View project on Matin Shahabadi's portfolio"></a>
+</p>
+
 ## Overview
 
 `dns-warden` is a single-file Bash tool with an interactive menu and a scriptable CLI. It sends real DNS queries directly to every resolver in a list, ranks the ones that work, and applies your choice with an automatic backup you can restore.
